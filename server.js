@@ -36,7 +36,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/health', (_req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 
-// ── Shared fetch helper ───────────────────────────────────────
+// ── Fetch helper ──────────────────────────────────────────────
 async function n8nFetch(url) {
   const opts = {
     headers: { 'X-N8N-API-KEY': API_KEY, 'Accept': 'application/json' },
@@ -49,90 +49,86 @@ async function n8nFetch(url) {
   return { status: r.status, ok: r.ok, text, json };
 }
 
-// ── Debug endpoint: http://localhost:8000/api/debug ───────────
-app.get('/api/debug', async (_req, res) => {
-  const results = {};
-  // Note: NO ?limit param — n8n doesn't support it
-  const endpoints = [
-    `/api/v1/data-tables`,
-    `/api/v1/data-tables/${TABLE_ID}`,
-    `/api/v1/data-tables/${TABLE_ID}/rows`,
-  ];
-  for (const ep of endpoints) {
-    const url = N8N_HOST + ep;
-    try {
-      const { status, ok, json, text } = await n8nFetch(url);
-      results[ep] = { status, ok, body: json ?? text.slice(0, 800) };
-    } catch (e) {
-      results[ep] = { error: e.message, code: e.code };
+// ── Fetch ALL rows following cursor pagination ─────────────────
+// n8n returns { data: [...], nextCursor: "base64string" }
+// We keep fetching until nextCursor is null/missing
+async function fetchAllRows() {
+  const baseUrl = `${N8N_HOST}/api/v1/data-tables/${TABLE_ID}/rows`;
+  let allRows   = [];
+  let cursor    = null;
+  let page      = 1;
+
+  do {
+    const url = cursor
+      ? `${baseUrl}?cursor=${encodeURIComponent(cursor)}`
+      : baseUrl;
+
+    console.log(`  Page ${page}: ${url}`);
+
+    const { status, ok, json, text } = await n8nFetch(url);
+
+    if (!ok) {
+      const msgs = {
+        401: 'API Key inválida — verifique N8N_API_KEY no .env',
+        403: 'Sem permissão — verifique permissões da API Key no n8n',
+        404: 'Endpoint não encontrado — verifique N8N_TABLE_ID no .env',
+      };
+      throw new Error(msgs[status] || `n8n retornou HTTP ${status}: ${text.slice(0, 200)}`);
     }
-  }
-  res.json({ config: { n8n_host: N8N_HOST, table_id: TABLE_ID }, results });
-});
+
+    if (!json) throw new Error('Resposta não é JSON válido');
+
+    // Response shape: { data: [...rows...], nextCursor: "..." | null }
+    const rows = Array.isArray(json.data) ? json.data : [];
+    allRows = allRows.concat(rows);
+
+    cursor = json.nextCursor || null;
+    page++;
+
+    console.log(`  → ${rows.length} rows (total so far: ${allRows.length}), nextCursor: ${cursor ? 'yes' : 'none'}`);
+
+  } while (cursor);
+
+  return allRows;
+}
 
 // ── Main data endpoint ────────────────────────────────────────
 app.get('/api/data', async (_req, res) => {
-  // Try the two most common n8n data table response formats
-  // NO ?limit parameter — n8n returns 400 "Unknown query parameter 'limit'"
-  const candidates = [
-    `${N8N_HOST}/api/v1/data-tables/${TABLE_ID}`,
-    `${N8N_HOST}/api/v1/data-tables/${TABLE_ID}/rows`,
-  ];
+  console.log(`[${new Date().toISOString()}] GET /api/data — fetching all rows from n8n`);
 
-  let lastError  = null;
-  let lastStatus = null;
+  try {
+    const rows = await fetchAllRows();
+    const normalised = rows.map(normaliseRow);
+    console.log(`  ✓ Total: ${normalised.length} registros`);
+    return res.json({ rows: normalised, count: normalised.length, fetchedAt: new Date().toISOString() });
 
-  for (const url of candidates) {
-    console.log(`[${new Date().toISOString()}] Trying: ${url}`);
-    try {
-      const { status, ok, json, text } = await n8nFetch(url);
-      lastStatus = status;
-      console.log(`  → HTTP ${status}`);
-      console.log(`  → Body: ${text.slice(0, 500)}`);
-
-      if (!ok) {
-        const msgs = {
-          400: `Parâmetro inválido: ${text.slice(0, 200)}`,
-          401: 'API Key inválida — verifique N8N_API_KEY no .env',
-          403: 'Sem permissão — verifique permissões da API Key no n8n',
-          404: 'Endpoint não encontrado — verifique N8N_TABLE_ID no .env',
-        };
-        lastError = msgs[status] || `n8n retornou HTTP ${status}: ${text.slice(0, 200)}`;
-        continue;
-      }
-
-      if (!json) { lastError = 'Resposta não é JSON'; continue; }
-
-      const rows = extractRows(json).map(normaliseRow);
-      console.log(`  ✓ ${rows.length} registros`);
-      return res.json({ rows, count: rows.length, fetchedAt: new Date().toISOString() });
-
-    } catch (e) {
-      console.error(`  ✗ ${e.message} | code: ${e.code}`);
-      lastError = `${e.message}${e.code ? ' ('+e.code+')' : ''}`;
-    }
+  } catch (e) {
+    console.error(`  ✗ ${e.message}`);
+    return res.status(502).json({
+      error:  e.message,
+      detail: 'Verifique as variáveis no .env e os logs do servidor',
+    });
   }
-
-  return res.status(502).json({
-    error: lastError || 'Não foi possível conectar ao n8n',
-    hint:  'Abra http://localhost:8000/api/debug para diagnóstico',
-    lastHttpStatus: lastStatus,
-  });
 });
 
-// ── Helpers ───────────────────────────────────────────────────
-function extractRows(json) {
-  if (Array.isArray(json))         return json;
-  if (Array.isArray(json.rows))    return json.rows;
-  if (Array.isArray(json.data))    return json.data;
-  if (Array.isArray(json.items))   return json.items;
-  if (Array.isArray(json.results)) return json.results;
-  for (const val of Object.values(json)) {
-    if (Array.isArray(val)) return val;
+// ── Debug endpoint: http://localhost:8000/api/debug ───────────
+app.get('/api/debug', async (_req, res) => {
+  const url = `${N8N_HOST}/api/v1/data-tables/${TABLE_ID}/rows`;
+  try {
+    const { status, ok, json, text } = await n8nFetch(url);
+    res.json({
+      config: { n8n_host: N8N_HOST, table_id: TABLE_ID },
+      endpoint: url,
+      status,
+      ok,
+      body: json ?? text.slice(0, 1000),
+    });
+  } catch (e) {
+    res.json({ error: e.message, code: e.code });
   }
-  return [];
-}
+});
 
+// ── Row normaliser ────────────────────────────────────────────
 function normaliseRow(r) {
   return {
     id:             r.id             ?? r.ID             ?? null,
