@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Relatório de Envios — Ingá Import</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0a1e42;color:#e8eef8;padding:2rem;min-height:100vh}
+.container{max-width:1100px;margin:0 auto}
+.report-header{background:#0f2a5a;border-radius:12px;border:1px solid #1e3f7a;padding:1.1rem 1.75rem;margin-bottom:1.5rem;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.header-left{display:flex;align-items:center;gap:14px}
+.brand-stripe{width:4px;height:48px;background:#f0a500;border-radius:2px;flex-shrink:0}
+.logo-img{height:40px;filter:brightness(0) invert(1);flex-shrink:0}
+.report-title{font-size:15px;font-weight:700;color:#e8eef8;letter-spacing:-.2px}
+.report-sub{font-size:11px;color:#7a9cc8;margin-top:2px}
+.header-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.report-badge{background:#0a1e42;border:1px solid #1e3f7a;border-radius:8px;padding:.35rem .85rem;font-size:11px;color:#7a9cc8;text-align:right;white-space:nowrap;line-height:1.5}
+.btn-export{background:#f0a500;border:none;border-radius:8px;color:#0a1e42;font-size:13px;font-weight:700;padding:7px 14px;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s;white-space:nowrap}
+.btn-export:hover{background:#f8b820}
+.btn-export svg{width:15px;height:15px}
+.loading-overlay{display:none;position:fixed;inset:0;background:rgba(10,30,66,.85);z-index:999;align-items:center;justify-content:center;flex-direction:column;gap:16px}
+.loading-overlay.active{display:flex}
+.spinner{width:44px;height:44px;border:4px solid #1e3f7a;border-top-color:#f0a500;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-text{font-size:14px;color:#7a9cc8}
+.metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:1.5rem}
+.metric{background:#0f2a5a;border-radius:10px;border:1px solid #1e3f7a;padding:1.1rem 1.25rem;position:relative;overflow:hidden}
+.metric::after{content:'';position:absolute;bottom:0;left:0;right:0;height:3px;border-radius:0 0 10px 10px}
+.metric.m-total::after{background:#4d8af0}.metric.m-ok::after{background:#4ac97e}.metric.m-fail::after{background:#f06060}.metric.m-rate::after{background:#f0a500}.metric.m-unique::after{background:#c97aff}
+.metric-label{font-size:10px;color:#3d5a8a;margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px}
+.metric-value{font-size:26px;font-weight:700;line-height:1}
+.metric-sub{font-size:10px;color:#3d5a8a;margin-top:5px}
+.c-blue{color:#4d8af0}.c-green{color:#4ac97e}.c-red{color:#f06060}.c-gold{color:#f0a500}.c-purple{color:#c97aff}.c-neutral{color:#e8eef8}
+.charts-row{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:1.5rem}
+.charts-row-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:1.5rem}
+.card{background:#0f2a5a;border-radius:12px;border:1px solid #1e3f7a;padding:1.25rem 1.5rem;margin-bottom:1.5rem}
+.card-title{font-size:10px;font-weight:700;color:#3d5a8a;margin-bottom:1rem;text-transform:uppercase;letter-spacing:.7px}
+.card-title-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem}
+.card-title-row .card-title{margin-bottom:0}
+.chart-toggle{display:flex;gap:4px}
+.chart-toggle button{background:#0a1e42;border:1px solid #1e3f7a;border-radius:5px;color:#3d5a8a;font-size:10px;padding:3px 8px;cursor:pointer;transition:all .15s}
+.chart-toggle button.active{background:#1e3f7a;color:#e8eef8}
+.legend{display:flex;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#7a9cc8}
+.legend-dot{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+.timeline-hint{font-size:10px;color:#3d5a8a;margin-top:6px;text-align:right}
+.phone-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:12px}
+.phone-num{flex:0 0 130px;color:#c8d8f0;font-family:monospace;font-size:11px}
+.phone-bar-track{flex:1;background:#0a1e42;border-radius:3px;height:14px;overflow:hidden;border:1px solid #1e3f7a}
+.phone-bar-ok{height:100%;float:left;background:#4ac97e}
+.phone-bar-fail{height:100%;float:left;background:#f06060}
+.phone-count{flex:0 0 50px;text-align:right;color:#7a9cc8}
+.bar-container{display:flex;align-items:center;gap:10px;margin-bottom:7px}
+.bar-label{width:180px;font-size:11px;color:#7a9cc8;text-align:right;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-track{flex:1;background:#0a1e42;border-radius:3px;height:18px;overflow:hidden;border:1px solid #1e3f7a}
+.bar-fill{height:100%;border-radius:2px;background:#f06060}
+.bar-value{width:38px;font-size:11px;color:#7a9cc8;flex-shrink:0}
+.filter-bar{background:#0f2a5a;border-radius:12px;border:1px solid #1e3f7a;padding:1rem 1.25rem;margin-bottom:1.5rem;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.filter-group{display:flex;flex-direction:column;gap:5px}
+.filter-label{font-size:10px;color:#3d5a8a;text-transform:uppercase;letter-spacing:.5px}
+.filter-bar input[type="text"],.filter-bar input[type="date"],.filter-bar select{background:#0a1e42;border:1px solid #1e3f7a;border-radius:7px;color:#e8eef8;font-size:13px;padding:6px 10px;outline:none;transition:border-color .2s}
+.filter-bar input[type="text"]{width:160px}
+.filter-bar input[type="date"]{width:140px;color-scheme:dark}
+.filter-bar select{width:140px}
+.filter-bar input:focus,.filter-bar select:focus{border-color:#4d8af0}
+.btn{background:#1a3f7a;border:1px solid #1e3f7a;border-radius:7px;color:#7a9cc8;font-size:13px;padding:7px 14px;cursor:pointer;transition:background .15s;white-space:nowrap}
+.btn:hover{background:#1e4a8a;color:#e8eef8}
+.btn-danger{color:#f06060;border-color:#3a1f1f;background:#1a1020}
+.btn-danger:hover{background:#2e1414}
+.filter-actions{display:flex;gap:8px;align-items:flex-end;margin-left:auto}
+.status-pills{display:flex;gap:6px}
+.pill{padding:6px 12px;border-radius:99px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid transparent;transition:all .15s;user-select:none}
+.pill-all{background:#1a3f7a;border-color:#1e3f7a;color:#7a9cc8}
+.pill-all.active{background:#f0a500;border-color:#f0a500;color:#0a1e42}
+.pill-ok{background:#0f2a1a;border-color:#1a4a28;color:#4ac97e}
+.pill-ok.active{background:#4ac97e;color:#0a1e42;border-color:#4ac97e}
+.pill-fail{background:#2e1010;border-color:#4a1818;color:#f06060}
+.pill-fail.active{background:#f06060;color:#0a1e42;border-color:#f06060}
+.sort-btn{background:none;border:none;color:#3d5a8a;cursor:pointer;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:0;display:flex;align-items:center;gap:3px}
+.sort-btn:hover{color:#7a9cc8}.sort-btn.active{color:#f0a500}
+.table-wrapper{max-height:480px;overflow-y:auto;border-radius:8px;border:1px solid #1e3f7a}
+.table-wrapper::-webkit-scrollbar{width:5px}
+.table-wrapper::-webkit-scrollbar-track{background:#0a1e42}
+.table-wrapper::-webkit-scrollbar-thumb{background:#1e3f7a;border-radius:3px}
+table{width:100%;font-size:12px;border-collapse:collapse}
+thead{position:sticky;top:0;z-index:2}
+th{text-align:left;padding:9px 11px;border-bottom:1px solid #1e3f7a;background:#061630;white-space:nowrap}
+td{padding:9px 11px;border-bottom:.5px solid #102040;color:#c8d8f0}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#112050}
+.muted{color:#3d5a8a}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:10px;font-weight:600}
+.badge-delivered{background:#0f2a1a;color:#4ac97e;border:1px solid #1a4a28}
+.badge-failed{background:#2e1010;color:#f06060;border:1px solid #4a1818}
+.result-bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:12px}
+.result-count{font-weight:500;color:#7a9cc8}
+.no-results{text-align:center;padding:2rem;color:#3d5a8a;font-size:13px}
+#pagination{display:flex;justify-content:center;gap:6px;padding:10px 0}
+.pagination-info{font-size:11px;color:#3d5a8a;text-align:center;padding-bottom:8px}
+
+/* ── Reload panel ── */
+.reload-panel{background:#0f2a5a;border-radius:12px;border:1px solid #1e3f7a;padding:1.25rem 1.75rem;margin-top:1.5rem;margin-bottom:1.5rem;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.reload-info .reload-title{font-size:13px;font-weight:600;color:#e8eef8}
+.reload-info .reload-sub{font-size:11px;color:#3d5a8a;margin-top:3px}
+.btn-reload{background:#4d8af0;border:none;border-radius:8px;color:#fff;font-size:13px;font-weight:700;padding:8px 20px;cursor:pointer;display:flex;align-items:center;gap:7px;transition:background .15s;white-space:nowrap}
+.btn-reload:hover{background:#3a78e0}
+.btn-reload:disabled{opacity:.5;cursor:not-allowed}
+.btn-reload svg{width:15px;height:15px}
+.reload-status{font-size:11px;padding:4px 10px;border-radius:5px;display:none}
+.reload-status.ok{background:#0f2a1a;color:#4ac97e;border:1px solid #1a4a28;display:inline-block}
+.reload-status.err{background:#2e1010;color:#f06060;border:1px solid #4a1818;display:inline-block}
+.reload-status.loading{background:#0a1e42;color:#7a9cc8;border:1px solid #1e3f7a;display:inline-block}
+
+/* ── Error banner ── */
+.error-banner{background:#2e1010;border:1px solid #4a1818;border-radius:10px;padding:1rem 1.5rem;margin-bottom:1.5rem;display:none;align-items:center;gap:12px}
+.error-banner.active{display:flex}
+.error-banner-icon{font-size:20px;flex-shrink:0}
+.error-banner-msg{font-size:13px;color:#f06060;flex:1}
+.error-banner-sub{font-size:11px;color:#7a2020;margin-top:3px}
+
+.report-footer{margin-top:2rem;border-top:1px solid #1e3f7a;padding-top:1.5rem;text-align:center}
+.footer-credit{font-size:13px;color:#3d5a8a;cursor:pointer;transition:color .2s;user-select:none;display:inline-block}
+.footer-credit:hover{color:#7a9cc8}
+.footer-links{margin-top:8px;display:flex;justify-content:center;gap:20px}
+.footer-link{font-size:12px;color:#3d5a8a;text-decoration:none;transition:color .2s}
+.footer-link:hover{color:#f0a500}
+.footer-brand{margin-top:12px;font-size:10px;color:#1e3f7a;letter-spacing:.5px;text-transform:uppercase}
+@media(max-width:800px){
+  body{padding:1rem}
+  .metrics{grid-template-columns:repeat(2,1fr)}
+  .charts-row,.charts-row-3{grid-template-columns:1fr}
+  .report-header{flex-direction:column;align-items:flex-start}
+  .filter-bar{flex-direction:column}
+  .filter-actions{margin-left:0}
+  .reload-panel{flex-direction:column;align-items:flex-start}
+}
+</style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-text">Carregando dados...</div>
+</div>
+
+<div class="container">
+
+<!-- Header -->
+<div class="report-header">
+  <div class="header-left">
+    <div class="brand-stripe"></div>
+    <img class="logo-img" src="/imgs/ingabranco.png" alt="Ingá Import">
+    <div>
+      <div class="report-title">Relatório de Envios SMS</div>
+      <div class="report-sub" id="report-date">Aguardando dados...</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="report-badge" id="report-period">—</div>
+    <button class="btn-export" onclick="exportXLSX()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Exportar .xlsx
+    </button>
+  </div>
+</div>
+
+<!-- Error banner (shown if API fails) -->
+<div class="error-banner" id="errorBanner">
+  <div class="error-banner-icon">⚠️</div>
+  <div>
+    <div class="error-banner-msg" id="errorBannerMsg">Erro ao buscar dados</div>
+    <div class="error-banner-sub" id="errorBannerSub"></div>
+  </div>
+</div>
+
+<!-- Metrics -->
+<div class="metrics" id="metrics"></div>
+
+<!-- Charts -->
+<div class="charts-row">
+  <div class="card" style="margin-bottom:0">
+    <div class="card-title">Status dos envios</div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:#4ac97e"></div>Entregues</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#f06060"></div>Falhas</div>
+    </div>
+    <div style="position:relative;height:230px"><canvas id="pieChart"></canvas></div>
+  </div>
+  <div class="card" style="margin-bottom:0">
+    <div class="card-title-row">
+      <div class="card-title">Envios ao longo do tempo</div>
+      <div class="chart-toggle">
+        <button id="tog-hour" class="active" onclick="setGran('hour',this)">Hora</button>
+        <button id="tog-day" onclick="setGran('day',this)">Dia</button>
+        <button id="tog-week" onclick="setGran('week',this)">Semana</button>
+      </div>
+    </div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:#4ac97e"></div>Entregues</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#f06060"></div>Falhas</div>
+    </div>
+    <div style="position:relative;height:190px"><canvas id="timeChart"></canvas></div>
+    <div class="timeline-hint" id="timelineHint"></div>
+  </div>
+</div>
+
+<div style="margin-bottom:1.5rem"></div>
+
+<div class="charts-row-3">
+  <div class="card" style="margin-bottom:0">
+    <div class="card-title">Taxa de falha por período</div>
+    <div style="position:relative;height:180px"><canvas id="failRateChart"></canvas></div>
+  </div>
+  <div class="card" style="margin-bottom:0">
+    <div class="card-title">Top telefones por envio</div>
+    <div id="phoneList" style="padding-top:4px"></div>
+  </div>
+  <div class="card" style="margin-bottom:0">
+    <div class="card-title">Motivos de falha</div>
+    <div id="errorBars"></div>
+  </div>
+</div>
+
+<div style="margin-bottom:1.5rem"></div>
+
+<!-- Filter + Table -->
+<div class="filter-bar">
+  <div class="filter-group">
+    <div class="filter-label">Status</div>
+    <div class="status-pills">
+      <div class="pill pill-all active" onclick="setStatus('all',this)">Todos</div>
+      <div class="pill pill-ok" onclick="setStatus('delivered',this)">Entregues</div>
+      <div class="pill pill-fail" onclick="setStatus('failed',this)">Falhas</div>
+    </div>
+  </div>
+  <div class="filter-group">
+    <div class="filter-label">Telefone</div>
+    <input type="text" id="f-phone" placeholder="Ex: 554430..." oninput="applyFilters()">
+  </div>
+  <div class="filter-group">
+    <div class="filter-label">Motivo do erro</div>
+    <input type="text" id="f-error" placeholder="Buscar motivo..." oninput="applyFilters()">
+  </div>
+  <div class="filter-group">
+    <div class="filter-label">De</div>
+    <input type="date" id="f-from" onchange="applyFilters()">
+  </div>
+  <div class="filter-group">
+    <div class="filter-label">Até</div>
+    <input type="date" id="f-to" onchange="applyFilters()">
+  </div>
+  <div class="filter-group">
+    <div class="filter-label">Por página</div>
+    <select id="f-per-page" onchange="applyFilters()">
+      <option value="25">25</option>
+      <option value="50" selected>50</option>
+      <option value="100">100</option>
+      <option value="9999">Todos</option>
+    </select>
+  </div>
+  <div class="filter-actions">
+    <button class="btn btn-danger" onclick="clearFilters()">✕ Limpar</button>
+  </div>
+</div>
+
+<div class="card" style="padding-bottom:0">
+  <div class="result-bar">
+    <span class="result-count" id="result-count">Sem dados — clique em Recarregar</span>
+    <span style="font-size:11px;color:#3d5a8a" id="page-info"></span>
+  </div>
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:50px"><button class="sort-btn active" id="sort-id" onclick="setSort('id')">ID <span id="icon-id">↓</span></button></th>
+          <th style="width:140px"><button class="sort-btn" id="sort-phone" onclick="setSort('phone')">Telefone <span id="icon-phone">↕</span></button></th>
+          <th style="width:96px"><button class="sort-btn" id="sort-status" onclick="setSort('status')">Status <span id="icon-status">↕</span></button></th>
+          <th><button class="sort-btn" id="sort-error" onclick="setSort('error')">Motivo do erro <span id="icon-error">↕</span></button></th>
+          <th style="width:155px"><button class="sort-btn" id="sort-date" onclick="setSort('date')">Criado em <span id="icon-date">↕</span></button></th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+    <div id="no-results" class="no-results" style="display:none">Nenhum registro encontrado.</div>
+  </div>
+  <div id="pagination"></div>
+  <div class="pagination-info" id="pagination-info"></div>
+</div>
+
+<!-- Reload panel -->
+<div class="reload-panel">
+  <div class="reload-info">
+    <div class="reload-title">🔄 Atualizar dados</div>
+    <div class="reload-sub">Os dados são buscados via servidor — a API Key fica segura no .env do servidor</div>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+    <button class="btn-reload" id="btn-reload" onclick="reloadData()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.99"/></svg>
+      Recarregar dados
+    </button>
+    <span class="reload-status" id="reload-status"></span>
+  </div>
+</div>
+
+<!-- Footer -->
+<div class="report-footer">
+  <div class="footer-credit" id="footer-text" onclick="toggleFooter()">Feito no planeta Terra 🌎 por humanos pela Znia!!</div>
+  <div class="footer-links">
+    <a class="footer-link" href="https://znia.solutions/" target="_blank" rel="noopener">🔗 Znia Solutions</a>
+    <a class="footer-link" href="https://www.linkedin.com/in/matheus-r-2a442b179?utm_source=share_via&utm_content=profile&utm_medium=member_android" target="_blank" rel="noopener" id="matheus-link" style="display:none">👤 Matheus Lima</a>
+  </div>
+  <div class="footer-brand">Ingá Import · Relatório gerado automaticamente</div>
+</div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+// ── State ──────────────────────────────────────────────────────
+var DATA = [];
+var sortField='id', sortDir='asc', statusFilter='all', currentPage=1, gran='hour';
+var pieInst=null, timeInst=null, failInst=null, footerToggled=false;
+
+// ── Boot: auto-load on page open ───────────────────────────────
+window.addEventListener('DOMContentLoaded', function() {
+  renderAll([]);
+  reloadData();
+});
+
+// ── Data fetch — calls OUR server, not n8n directly ────────────
+function reloadData() {
+  var btn = document.getElementById('btn-reload');
+  btn.disabled = true;
+  document.getElementById('loadingOverlay').classList.add('active');
+  showStatus('loading', 'Buscando dados...');
+  hideError();
+
+  // /api/data is served by server.js, which proxies to n8n
+  fetch('/api/data')
+    .then(function(r) {
+      return r.json().then(function(body) {
+        if (!r.ok) throw new Error(body.error || 'Erro HTTP ' + r.status);
+        return body;
+      });
+    })
+    .then(function(body) {
+      DATA = body.rows || [];
+      renderAll(DATA);
+      var now = new Date().toLocaleString('pt-BR');
+      showStatus('ok', '✓ ' + DATA.length + ' registros · ' + now);
+    })
+    .catch(function(e) {
+      showStatus('err', 'Erro: ' + e.message);
+      showError(e.message, 'Verifique as variáveis de ambiente no arquivo .env e reinicie o servidor.');
+    })
+    .finally(function() {
+      btn.disabled = false;
+      document.getElementById('loadingOverlay').classList.remove('active');
+    });
+}
+
+function showStatus(type, msg) {
+  var el = document.getElementById('reload-status');
+  el.className = 'reload-status ' + type;
+  el.textContent = msg;
+}
+function showError(msg, sub) {
+  document.getElementById('errorBannerMsg').textContent = msg;
+  document.getElementById('errorBannerSub').textContent = sub || '';
+  document.getElementById('errorBanner').classList.add('active');
+}
+function hideError() {
+  document.getElementById('errorBanner').classList.remove('active');
+}
+
+// ── Render all ─────────────────────────────────────────────────
+function renderAll(data) {
+  renderHeader(data);
+  renderMetrics(data);
+  renderCharts(data);
+  renderPhoneList(data);
+  renderErrorBars(data);
+  applyFilters();
+}
+
+function renderHeader(data) {
+  document.getElementById('report-date').textContent = data.length
+    ? 'Atualizado em ' + new Date().toLocaleString('pt-BR')
+    : 'Aguardando dados...';
+  if (!data.length) { document.getElementById('report-period').innerHTML = '—'; return; }
+  var dates = data.map(function(d){return new Date(d.createdAt);}).filter(function(d){return !isNaN(d);}).sort(function(a,b){return a-b;});
+  if (!dates.length) return;
+  var fmtD = function(d){return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'});};
+  var fmtT = function(d){return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});};
+  var f=dates[0], l=dates[dates.length-1];
+  document.getElementById('report-period').innerHTML =
+    '<div style="font-size:10px;color:#3d5a8a;margin-bottom:2px">Período</div>' +
+    (fmtD(f)===fmtD(l) ? fmtD(f)+' '+fmtT(f)+' → '+fmtT(l) : fmtD(f)+' → '+fmtD(l));
+}
+
+function renderMetrics(data) {
+  var ok=data.filter(function(d){return d.status==='delivered';}).length;
+  var fail=data.filter(function(d){return d.status==='failed';}).length;
+  var total=data.length, rate=total?Math.round(ok/total*100):0;
+  var phones=new Set(data.map(function(d){return d.numeroTelefone;})).size;
+  document.getElementById('metrics').innerHTML=[
+    {cls:'m-total',ccls:'c-blue',  label:'Total de envios', value:total,  sub:total?'registros':'—'},
+    {cls:'m-ok',   ccls:'c-green', label:'Entregues',       value:ok,     sub:total?Math.round(ok/total*100)+'% do total':'—'},
+    {cls:'m-fail', ccls:'c-red',   label:'Falhas',          value:fail,   sub:total?Math.round(fail/total*100)+'% do total':'—'},
+    {cls:'m-rate', ccls:rate>=80?'c-green':'c-red',label:'Taxa de entrega',value:rate+'%',sub:rate>=80?'Dentro do esperado':'Abaixo do esperado'},
+    {cls:'m-unique',ccls:'c-purple',label:'Nº únicos',      value:phones, sub:'telefones distintos'},
+  ].map(function(m){return '<div class="metric '+m.cls+'"><div class="metric-label">'+m.label+'</div><div class="metric-value '+m.ccls+'">'+m.value+'</div><div class="metric-sub">'+m.sub+'</div></div>';}).join('');
+}
+
+// ── Time helpers ───────────────────────────────────────────────
+function pad(n){return n<10?'0'+n:''+n;}
+function getKey(d,g){
+  var dt=new Date(d.createdAt);
+  if(g==='hour') return dt.getFullYear()+'-'+pad(dt.getMonth()+1)+'-'+pad(dt.getDate())+' '+pad(dt.getHours())+'h';
+  if(g==='day')  return dt.getFullYear()+'-'+pad(dt.getMonth()+1)+'-'+pad(dt.getDate());
+  var tmp=new Date(dt);tmp.setHours(0,0,0,0);tmp.setDate(tmp.getDate()-tmp.getDay()+1);
+  return tmp.getFullYear()+'-W'+pad(tmp.getDate())+'/'+tmp.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+}
+function fmtKey(k,g){
+  if(g==='hour') return k.slice(-5);
+  if(g==='day')  {var p=k.split('-');return p[2]+'/'+p[1];}
+  return k.replace(/.*-/,'').replace('W','Sem.');
+}
+function buildBuckets(data,g){
+  var b={};
+  data.forEach(function(d){var k=getKey(d,g);if(!b[k])b[k]={delivered:0,failed:0};b[k][d.status]++;});
+  return b;
+}
+
+// ── Charts ─────────────────────────────────────────────────────
+function renderCharts(data){
+  var ok=data.filter(function(d){return d.status==='delivered';}).length;
+  var fail=data.filter(function(d){return d.status==='failed';}).length;
+  var total=data.length, rate=total?Math.round(ok/total*100):0;
+  if(pieInst)pieInst.destroy();
+  pieInst=new Chart(document.getElementById('pieChart'),{
+    type:'doughnut',
+    data:{labels:['Entregues','Falhas'],datasets:[{data:[ok,fail],backgroundColor:['#4ac97e','#f06060'],borderWidth:0,hoverOffset:6}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'70%',plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return ' '+c.label+': '+c.raw+(total?' ('+Math.round(c.raw/total*100)+'%)':'');}}}}},
+    plugins:[{id:'ct',afterDraw:function(chart){var ctx=chart.ctx,ca=chart.chartArea;ctx.save();ctx.font='700 24px sans-serif';ctx.fillStyle='#e8eef8';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(rate+'%',ca.left+ca.width/2,ca.top+ca.height/2-10);ctx.font='11px sans-serif';ctx.fillStyle='#7a9cc8';ctx.fillText(total?total+' envios':'Sem dados',ca.left+ca.width/2,ca.top+ca.height/2+14);ctx.restore();}}]
+  });
+  renderTimeChart(data);
+  renderFailChart(data);
+}
+function renderTimeChart(data){
+  var b=buildBuckets(data,gran),keys=Object.keys(b).sort(),labels=keys.map(function(k){return fmtKey(k,gran);});
+  document.getElementById('timelineHint').textContent=keys.length>30?keys.length+' períodos — tente agrupar por dia ou semana':'';
+  if(timeInst)timeInst.destroy();
+  timeInst=new Chart(document.getElementById('timeChart'),{
+    type:'bar',
+    data:{labels:labels,datasets:[{label:'Entregues',data:keys.map(function(k){return b[k].delivered;}),backgroundColor:'#4ac97e',stack:'s',borderRadius:2},{label:'Falhas',data:keys.map(function(k){return b[k].failed;}),backgroundColor:'#f06060',stack:'s',borderRadius:2}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false}},scales:{x:{stacked:true,grid:{color:'#102040'},ticks:{font:{size:10},color:'#3d5a8a',maxRotation:45,maxTicksLimit:20}},y:{stacked:true,grid:{color:'#102040'},ticks:{font:{size:10},color:'#3d5a8a'}}}}
+  });
+}
+function renderFailChart(data){
+  var b=buildBuckets(data,gran),keys=Object.keys(b).sort(),labels=keys.map(function(k){return fmtKey(k,gran);});
+  var rates=keys.map(function(k){var t=b[k].delivered+b[k].failed;return t?Math.round(b[k].failed/t*100):0;});
+  if(failInst)failInst.destroy();
+  failInst=new Chart(document.getElementById('failRateChart'),{
+    type:'line',
+    data:{labels:labels,datasets:[{label:'% falha',data:rates,borderColor:'#f06060',backgroundColor:'rgba(240,96,96,.12)',fill:true,tension:.35,pointRadius:rates.length>40?0:3,pointBackgroundColor:'#f06060',borderWidth:2}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return ' Taxa de falha: '+c.raw+'%';}}}},scales:{x:{grid:{color:'#102040'},ticks:{font:{size:10},color:'#3d5a8a',maxRotation:45,maxTicksLimit:16}},y:{min:0,max:100,grid:{color:'#102040'},ticks:{font:{size:10},color:'#3d5a8a',callback:function(v){return v+'%';}}}}}
+  });
+}
+function setGran(g,el){gran=g;document.querySelectorAll('.chart-toggle button').forEach(function(b){b.classList.remove('active');});el.classList.add('active');renderTimeChart(DATA);renderFailChart(DATA);}
+
+// ── Phone list + error bars ────────────────────────────────────
+function renderPhoneList(data){
+  var map={};
+  data.forEach(function(d){var p=d.numeroTelefone;if(!map[p])map[p]={ok:0,fail:0};d.status==='delivered'?map[p].ok++:map[p].fail++;});
+  var sorted=Object.entries(map).sort(function(a,b){return(b[1].ok+b[1].fail)-(a[1].ok+a[1].fail);}).slice(0,8);
+  var el=document.getElementById('phoneList');
+  if(!sorted.length){el.innerHTML='<div style="color:#3d5a8a;font-size:12px;padding:1rem">Sem dados</div>';return;}
+  el.innerHTML=sorted.map(function(e){var num=e[0],s=e[1],t=s.ok+s.fail,okP=Math.round(s.ok/t*100);return '<div class="phone-row"><div class="phone-num">'+num.slice(-10)+'</div><div class="phone-bar-track"><div class="phone-bar-ok" style="width:'+okP+'%"></div><div class="phone-bar-fail" style="width:'+(100-okP)+'%"></div></div><div class="phone-count">'+t+'</div></div>';}).join('');
+}
+function renderErrorBars(data){
+  var map={};
+  data.filter(function(d){return d.status==='failed'&&d.motivoErro;}).forEach(function(d){map[d.motivoErro]=(map[d.motivoErro]||0)+1;});
+  var errs=Object.entries(map).sort(function(a,b){return b[1]-a[1];});
+  var el=document.getElementById('errorBars');
+  if(!errs.length){el.innerHTML='<div style="color:#3d5a8a;font-size:12px;padding:1rem">Sem falhas registradas</div>';return;}
+  var maxE=errs[0][1];
+  el.innerHTML=errs.map(function(e){return '<div class="bar-container"><div class="bar-label" title="'+e[0]+'">'+e[0]+'</div><div class="bar-track"><div class="bar-fill" style="width:'+Math.round(e[1]/maxE*100)+'%"></div></div><div class="bar-value">'+e[1]+'×</div></div>';}).join('');
+}
+
+// ── XLSX Export ────────────────────────────────────────────────
+function exportXLSX(){
+  var filtered=getFiltered(),wb=XLSX.utils.book_new();
+  var rows=[['ID','Telefone','Status','Motivo do Erro','Criado em','Atualizado em']];
+  filtered.forEach(function(r){rows.push([r.id,r.numeroTelefone,r.status,r.motivoErro||'',r.createdAt,r.updatedAt||'']);});
+  var ws1=XLSX.utils.aoa_to_sheet(rows);ws1['!cols']=[{wch:6},{wch:18},{wch:12},{wch:30},{wch:24},{wch:24}];
+  XLSX.utils.book_append_sheet(wb,ws1,'Registros');
+  var total=DATA.length,ok=DATA.filter(function(d){return d.status==='delivered';}).length;
+  var ws2=XLSX.utils.aoa_to_sheet([['Resumo',''],['Gerado em',new Date().toLocaleString('pt-BR')],['',''],['Métrica','Valor'],['Total',total],['Entregues',ok],['Falhas',total-ok],['Taxa',total?Math.round(ok/total*100)+'%':'—'],['Exportados',filtered.length]]);
+  ws2['!cols']=[{wch:22},{wch:18}];XLSX.utils.book_append_sheet(wb,ws2,'Resumo');
+  XLSX.writeFile(wb,'inga_sms_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+
+// ── Filter + Table ─────────────────────────────────────────────
+function getFiltered(){
+  var phone=document.getElementById('f-phone').value.trim().toLowerCase();
+  var error=document.getElementById('f-error').value.trim().toLowerCase();
+  var from=document.getElementById('f-from').value,to=document.getElementById('f-to').value;
+  return DATA.filter(function(r){
+    if(statusFilter!=='all'&&r.status!==statusFilter)return false;
+    if(phone&&!r.numeroTelefone.toLowerCase().includes(phone))return false;
+    if(error&&!(r.motivoErro||'').toLowerCase().includes(error))return false;
+    if(from&&new Date(r.createdAt)<new Date(from))return false;
+    if(to&&new Date(r.createdAt)>new Date(to+'T23:59:59'))return false;
+    return true;
+  }).sort(function(a,b){
+    var va,vb;
+    if(sortField==='id'){va=a.id;vb=b.id;}if(sortField==='phone'){va=a.numeroTelefone;vb=b.numeroTelefone;}
+    if(sortField==='status'){va=a.status;vb=b.status;}if(sortField==='error'){va=a.motivoErro||'';vb=b.motivoErro||'';}
+    if(sortField==='date'){va=new Date(a.createdAt);vb=new Date(b.createdAt);}
+    if(va<vb)return sortDir==='asc'?-1:1;if(va>vb)return sortDir==='asc'?1:-1;return 0;
+  });
+}
+function renderTable(){
+  var filtered=getFiltered(),total=DATA.length,perPage=parseInt(document.getElementById('f-per-page').value);
+  var pages=Math.max(1,Math.ceil(filtered.length/perPage));if(currentPage>pages)currentPage=1;
+  var slice=filtered.slice((currentPage-1)*perPage,currentPage*perPage);
+  document.getElementById('result-count').textContent=filtered.length+' de '+total+' registros';
+  document.getElementById('page-info').textContent=pages>1?'Página '+currentPage+' de '+pages:'';
+  var tbody=document.getElementById('tableBody');tbody.innerHTML='';
+  document.getElementById('no-results').style.display=slice.length?'none':'block';
+  slice.forEach(function(r){
+    var tr=document.createElement('tr');
+    tr.innerHTML='<td>'+r.id+'</td><td style="font-family:monospace;font-size:11px">'+r.numeroTelefone+'</td><td><span class="badge badge-'+r.status+'">'+(r.status==='delivered'?'entregue':'falha')+'</span></td><td class="muted">'+(r.motivoErro||'—')+'</td><td class="muted">'+(r.createdAt?new Date(r.createdAt).toLocaleString('pt-BR'):'—')+'</td>';
+    tbody.appendChild(tr);
+  });
+  var pg=document.getElementById('pagination');pg.innerHTML='';
+  document.getElementById('pagination-info').textContent=filtered.length>perPage?'Mostrando '+(((currentPage-1)*perPage)+1)+'-'+Math.min(currentPage*perPage,filtered.length)+' de '+filtered.length:'';
+  if(pages<=1)return;
+  function mkBtn(lbl,p,dis,act){var b=document.createElement('button');b.className='btn';b.textContent=lbl;b.disabled=dis;b.style.cssText='padding:4px 9px;font-size:11px;'+(act?'background:#f0a500;border-color:#f0a500;color:#0a1e42;font-weight:700;':'');b.onclick=function(){currentPage=p;renderTable();};return b;}
+  pg.appendChild(mkBtn('←',currentPage-1,currentPage===1,false));
+  var s=Math.max(1,currentPage-2),e=Math.min(pages,currentPage+2);
+  for(var i=s;i<=e;i++)pg.appendChild(mkBtn(i,i,false,i===currentPage));
+  pg.appendChild(mkBtn('→',currentPage+1,currentPage===pages,false));
+}
+function applyFilters(){currentPage=1;renderTable();}
+function setStatus(val,el){statusFilter=val;document.querySelectorAll('.pill').forEach(function(p){p.classList.remove('active');});el.classList.add('active');applyFilters();}
+function setSort(f){
+  if(sortField===f){sortDir=sortDir==='asc'?'desc':'asc';}else{sortField=f;sortDir='asc';}
+  ['id','phone','status','error','date'].forEach(function(x){document.getElementById('sort-'+x).classList.toggle('active',x===sortField);document.getElementById('icon-'+x).textContent=x===sortField?(sortDir==='asc'?'↑':'↓'):'↕';});
+  renderTable();
+}
+function clearFilters(){
+  ['f-phone','f-error','f-from','f-to'].forEach(function(id){document.getElementById(id).value='';});
+  document.getElementById('f-per-page').value='50';statusFilter='all';
+  document.querySelectorAll('.pill').forEach(function(p){p.classList.remove('active');});
+  document.querySelector('.pill-all').classList.add('active');applyFilters();
+}
+function toggleFooter(){
+  footerToggled=!footerToggled;
+  document.getElementById('footer-text').textContent=footerToggled?'Feito no planeta Terra \uD83C\uDF0E por humanos pela Znia e Matheus Lima!!':'Feito no planeta Terra \uD83C\uDF0E por humanos pela Znia!!';
+  document.getElementById('matheus-link').style.display=footerToggled?'inline':'none';
+}
+</script>
+</body>
+</html>

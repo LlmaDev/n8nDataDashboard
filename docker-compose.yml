@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+  relatorio:
+    build: .
+    container_name: inga-sms-relatorio
+    restart: unless-stopped
+    ports:
+      - "8000:3000"
+    env_file:
+      - .env
+    # Optional: health check so Docker knows when the app is ready
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
